@@ -81,22 +81,20 @@ export const getCiudadanoById = catchAsync(async (req, res) => {
 
 export const createCiudadano = catchAsync(async (req, res) => {
   // Aplicar todas las validaciones de express-validator directamente
-  await body('cedula')
+  await body('codigo_universal')
     .trim()
     .notEmpty()
-    .withMessage('La cédula es requerida')
-    .isLength({ min: 8, max: 12 })
-    .withMessage('La cédula debe tener entre 8 y 12 caracteres')
-    .isNumeric()
-    .withMessage('La cédula solo puede contener números')
+    .withMessage('El código universal es requerido')
+    .isLength({ min: 2, max: 30 })
+    .withMessage('El código universal debe tener entre 2 y 30 caracteres')
     .run(req);
   
   await body('nombre')
     .trim()
     .notEmpty()
     .withMessage('El nombre es requerido')
-    .isLength({ min: 2, max: 50 })
-    .withMessage('El nombre debe tener entre 2 y 50 caracteres')
+    .isLength({ min: 2, max: 100 })
+    .withMessage('El nombre debe tener entre 2 y 100 caracteres')
     .matches(/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/)
     .withMessage('El nombre solo puede contener letras y espacios')
     .run(req);
@@ -105,16 +103,39 @@ export const createCiudadano = catchAsync(async (req, res) => {
     .trim()
     .notEmpty()
     .withMessage('El apellido es requerido')
-    .isLength({ min: 2, max: 50 })
-    .withMessage('El apellido debe tener entre 2 y 50 caracteres')
+    .isLength({ min: 2, max: 100 })
+    .withMessage('El apellido debe tener entre 2 y 100 caracteres')
     .matches(/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/)
     .withMessage('El apellido solo puede contener letras y espacios')
     .run(req);
   
-  await body('email')
+  await body('fecha_nacimiento')
+    .notEmpty()
+    .withMessage('La fecha de nacimiento es requerida')
+    .isISO8601()
+    .withMessage('La fecha de nacimiento debe tener formato válido (YYYY-MM-DD)')
+    .custom((value) => {
+      const today = new Date();
+      const birthDate = new Date(value);
+      const age = today.getFullYear() - birthDate.getFullYear();
+      if (age < 16 || age > 120) {
+        throw new Error('La edad debe estar entre 16 y 120 años');
+      }
+      return true;
+    })
+    .run(req);
+  
+  await body('planeta_origen')
     .trim()
     .notEmpty()
-    .withMessage('El email es requerido')
+    .withMessage('El planeta de origen es requerido')
+    .isLength({ min: 2, max: 50 })
+    .withMessage('El planeta de origen debe tener entre 2 y 50 caracteres')
+    .run(req);
+  
+  await body('email')
+    .optional()
+    .trim()
     .isEmail()
     .normalizeEmail()
     .withMessage('Debe proporcionar un email válido')
@@ -127,21 +148,25 @@ export const createCiudadano = catchAsync(async (req, res) => {
     .withMessage('Debe proporcionar un número de teléfono válido para Colombia')
     .run(req);
   
-  await body('fecha_nacimiento')
+  await body('ciudad_origen')
     .optional()
-    .isISO8601()
-    .withMessage('La fecha de nacimiento debe tener formato válido (YYYY-MM-DD)')
-    .custom((value) => {
-      if (value) {
-        const today = new Date();
-        const birthDate = new Date(value);
-        const age = today.getFullYear() - birthDate.getFullYear();
-        if (age < 16 || age > 120) {
-          throw new Error('La edad debe estar entre 16 y 120 años');
-        }
-      }
-      return true;
-    })
+    .trim()
+    .isLength({ max: 100 })
+    .withMessage('La ciudad de origen no puede exceder 100 caracteres')
+    .run(req);
+  
+  await body('direccion_actual')
+    .optional()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('La dirección actual no puede exceder 500 caracteres')
+    .run(req);
+  
+  await body('qr_code')
+    .optional()
+    .trim()
+    .isLength({ max: 255 })
+    .withMessage('El código QR no puede exceder 255 caracteres')
     .run(req);
   
   // Verificar errores de validación
@@ -151,7 +176,7 @@ export const createCiudadano = catchAsync(async (req, res) => {
   const data = req.body;
   
   Logger.info('Creando nuevo ciudadano', { 
-    cedula: data.cedula,
+    codigo_universal: data.codigo_universal,
     nombre: data.nombre,
     apellido: data.apellido,
     createdBy: req.user?.email || 'Sistema'
@@ -160,9 +185,8 @@ export const createCiudadano = catchAsync(async (req, res) => {
   // Agregar información de auditoría
   const ciudadanoData = {
     ...data,
-    creado_por: req.user?.id || null,
-    fecha_creacion: new Date(),
-    fecha_actualizacion: new Date()
+    registrado_por: req.user?.id || null,
+    fecha_registro: new Date()
   };
   
   const result = await createCiudadanoDB(ciudadanoData);

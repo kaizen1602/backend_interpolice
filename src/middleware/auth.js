@@ -13,8 +13,22 @@ export const generateToken = (payload) => {
 export const verifyToken = catchAsync(async (req, res, next) => {
   // 1) Obtener token del header
   let token;
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
+  const authHeader = req.headers.authorization;
+
+  // Soportar múltiples encabezados de token
+  if (req.headers['x-auth-token']) {
+    token = req.headers['x-auth-token'];
+  } else if (req.headers['x-access-token']) {
+    token = req.headers['x-access-token'];
+  } else if (req.headers['token']) {
+    token = req.headers['token'];
+  } else if (authHeader) {
+    if (authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+    } else {
+      // Permitir Authorization con el token crudo
+      token = authHeader.trim();
+    }
   }
 
   if (!token) {
@@ -23,7 +37,7 @@ export const verifyToken = catchAsync(async (req, res, next) => {
       url: req.originalUrl,
       method: req.method
     });
-    throw new AppError('Token de acceso requerido', 401);
+    throw new AppError('Token de acceso requerido. Usa uno de: x-auth-token, x-access-token, token o Authorization: Bearer <token>', 401);
   }
 
   // 2) Verificar token
