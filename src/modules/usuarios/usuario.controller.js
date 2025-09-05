@@ -1,3 +1,7 @@
+// =====================================================
+// CONTROLADOR DE USUARIOS - Versión Simplificada
+// Maneja operaciones CRUD para usuarios con roles directos
+// =====================================================
 import {
   getUsuariosDB,
   getUsuarioByIdDB,
@@ -5,19 +9,22 @@ import {
   updateUsuarioDB,
   deleteUsuarioDB,
   getUsuariosConRolesDB,
-  assignRoleToUserDB
+  getRolesDB
 } from './usuario.model.js';
 import { hashPassword } from "../../libs/bysqcrip.js";
 import { catchAsync, AppError } from "../../middleware/errorHandler.js";
 import Logger from "../../utils/logger.js";
 
+/**
+ * Obtiene todos los usuarios del sistema con información de roles
+ */
 export const getAllUsuarios = catchAsync(async (req, res) => {
   Logger.info('Consultando todos los usuarios', { 
     requestedBy: req.user.email 
   });
   
-  // Obtener usuarios con sus roles
-  const usuarios = await getUsuariosConRolesDB();
+  // Obtener usuarios con sus roles (estructura simplificada)
+  const usuarios = await getUsuariosDB();
   
   // Remover datos sensibles antes de enviar la respuesta
   const usuariosSafe = usuarios.map(usuario => {
@@ -63,6 +70,9 @@ export const getUsuarioById = catchAsync(async (req, res) => {
   });
 });
 
+/**
+ * Crea un nuevo usuario en el sistema
+ */
 export const createUsuario = catchAsync(async (req, res) => {
   const data = req.body;
   
@@ -76,11 +86,11 @@ export const createUsuario = catchAsync(async (req, res) => {
   });
   
   // Validar que solo admins puedan crear otros admins
-  const userRoles = req.user.roles || [];
-  if (data.rol === 'administrador' && !userRoles.includes('Administrador')) {
+  const userRole = req.user.rol || '';
+  if (data.rol === 'administrador' && userRole !== 'administrador') {
     Logger.warn(`Intento de crear admin sin permisos`, {
       attemptedBy: req.user.email,
-      userRoles: userRoles
+      userRole: userRole
     });
     throw new AppError("No tienes permisos para crear usuarios administradores", 403);
   }
@@ -93,7 +103,34 @@ export const createUsuario = catchAsync(async (req, res) => {
     throw new AppError("La contraseña es requerida", 400);
   }
   
-  // Preparar datos del usuario (sin columna rol)
+  // Determinar ID del rol - acepta tanto id_rol como rol (nombre)
+  let rolId;
+  
+  if (data.id_rol) {
+    // Si se envía id_rol directamente, validar que existe
+    const rolesDisponibles = await getRolesDB();
+    const rolExiste = rolesDisponibles.find(r => r.id_rol === parseInt(data.id_rol));
+    if (!rolExiste) {
+      throw new AppError("ID de rol no válido", 400);
+    }
+    rolId = parseInt(data.id_rol);
+  } else if (data.rol) {
+    // Si se envía rol como nombre, usar mapeo tradicional
+    const roleMapping = {
+      'administrador': 1,
+      'general': 2,
+      'policia': 3,
+      'secretaria': 4
+    };
+    rolId = roleMapping[data.rol];
+    if (!rolId) {
+      throw new AppError("Nombre de rol no válido", 400);
+    }
+  } else {
+    throw new AppError("Debe especificar 'rol' o 'id_rol'", 400);
+  }
+  
+  // Preparar datos del usuario con id_rol directo
   const usuarioData = {
     codigo_empleado: data.codigo_empleado,
     nombre: data.nombre,
@@ -101,23 +138,11 @@ export const createUsuario = catchAsync(async (req, res) => {
     email: data.email,
     password_hash: hashedPassword,
     telefono: data.telefono || null,
-    activo: true
+    id_rol: rolId, // Rol directo en la tabla usuarios
+    activo: 1
   };
   
   const result = await createUsuarioDB(usuarioData);
-  
-  // Asignar rol en tabla usuarios_roles
-  const roleMapping = {
-    'administrador': 1,
-    'general': 2,
-    'policia': 3,
-    'secretaria': 4
-  };
-  
-  const rolId = roleMapping[data.rol];
-  if (rolId) {
-    await assignRoleToUserDB(result.insertId, rolId);
-  }
   
   Logger.info(`Usuario creado exitosamente con ID: ${result.insertId}`, {
     insertId: result.insertId,
@@ -133,7 +158,7 @@ export const createUsuario = catchAsync(async (req, res) => {
     nombre: usuarioData.nombre,
     apellido: usuarioData.apellido,
     email: usuarioData.email,
-    rol: usuarioData.rol,
+    rol: data.rol,
     telefono: usuarioData.telefono,
     activo: usuarioData.activo,
     message: "Usuario creado exitosamente"
@@ -183,11 +208,7 @@ export const updateUsuario = catchAsync(async (req, res) => {
   }
   
   // Preparar datos de actualización
-  const updateData = {
-    ...data,
-    actualizado_por: req.user.id,
-    fecha_actualizacion: new Date()
-  };
+  const updateData = { ...data };
   
   // Hash de nueva contraseña si se proporciona
   if (data.password) {

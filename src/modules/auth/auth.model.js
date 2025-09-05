@@ -1,51 +1,43 @@
+// =====================================================
+// MODELO DE AUTENTICACIÓN - Versión Simplificada
+// Maneja login y autenticación con estructura directa de roles
+// =====================================================
 import dbconn from "../../config/dbconexion.js";
 import bcrypt from "bcryptjs";
 
-// Autenticación de usuario (login)
+/**
+ * Autentica un usuario en el sistema
+ * @param {Object} userData - Datos de login (email, password)
+ * @returns {Object} Resultado de la autenticación
+ */
 export async function authUserDB(userData) {
   try {
-    let email = userData.email;
-    let password = userData.password;
+    const { email, password } = userData;
     
-    // Buscar usuario por email con sus roles (relación muchos a muchos)
+    // Buscar usuario por email con su rol (estructura simplificada)
     const [consultaRegistro] = await dbconn.query(`
-      SELECT u.*, GROUP_CONCAT(r.nombre_rol) as roles
+      SELECT 
+        u.id_usuario,
+        u.codigo_empleado,
+        u.nombre,
+        u.apellido,
+        u.email,
+        u.password_hash,
+        u.activo,
+        r.nombre_rol as rol,
+        r.descripcion as rol_descripcion
       FROM usuarios u
-      LEFT JOIN usuarios_roles ur ON u.id_usuario = ur.id_usuario AND ur.activo = 1
-      LEFT JOIN roles r ON ur.id_rol = r.id_rol AND r.activo = 1
-      WHERE u.email = ? AND u.activo = 1
-      GROUP BY u.id_usuario
+      INNER JOIN roles r ON u.id_rol = r.id_rol
+      WHERE u.email = ? AND u.activo = 1 AND r.activo = 1
     `, [email]);
     
     if (consultaRegistro.length > 0) {
       const usuario = consultaRegistro[0];
       
       // Comparar contraseña encriptada
-      const siCoincide = bcrypt.compareSync(password, usuario.password_hash);
+      const passwordCoincide = bcrypt.compareSync(password, usuario.password_hash);
       
-      if (siCoincide) {
-        // Verificar si el usuario está bloqueado
-        if (usuario.bloqueado_hasta && new Date() < new Date(usuario.bloqueado_hasta)) {
-          throw new Error("Usuario bloqueado temporalmente");
-        }
-        
-        // Resetear intentos fallidos si el login es exitoso
-        if (usuario.intentos_fallidos > 0) {
-          await dbconn.query(
-            "UPDATE usuarios SET intentos_fallidos = 0 WHERE id_usuario = ?",
-            [usuario.id_usuario]
-          );
-        }
-        
-        // Convertir roles de string separado por comas a array
-        const rolesArray = usuario.roles ? usuario.roles.split(',') : [];
-        
-        // Actualizar último acceso
-        await dbconn.query(
-          'UPDATE usuarios SET ultimo_acceso = NOW() WHERE id_usuario = ?',
-          [usuario.id_usuario]
-        );
-        
+      if (passwordCoincide) {
         return {
           success: true,
           user: {
@@ -54,56 +46,49 @@ export async function authUserDB(userData) {
             nombre: usuario.nombre,
             apellido: usuario.apellido,
             email: usuario.email,
-            roles: rolesArray,
+            rol: usuario.rol, // Rol único y directo
+            rol_descripcion: usuario.rol_descripcion,
             ultimo_acceso: new Date()
           }
         };
       } else {
-        // Incrementar intentos fallidos
-        await dbconn.query(
-          "UPDATE usuarios SET intentos_fallidos = intentos_fallidos + 1 WHERE id_usuario = ?",
-          [usuario.id_usuario]
-        );
-        
-        // Bloquear usuario si excede intentos fallidos
-        if (usuario.intentos_fallidos >= 4) { // 5 intentos total
-          const bloqueoHasta = new Date(Date.now() + 30 * 60 * 1000); // 30 minutos
-          await dbconn.query(
-            "UPDATE usuarios SET bloqueado_hasta = ? WHERE id_usuario = ?",
-            [bloqueoHasta, usuario.id_usuario]
-          );
-          throw new Error("Usuario bloqueado por múltiples intentos fallidos");
-        }
-        
-        throw new Error("La clave ingresada no coincide");
+        throw new Error("La contraseña ingresada no es correcta");
       }
     } else {
-      throw new Error("El usuario no existe en la base de datos");
+      throw new Error("El usuario no existe o está inactivo");
     }
   } catch (error) {
     throw error;
   }
 }
 
-// Refresh token
+/**
+ * Maneja el refresh token (funcionalidad simplificada)
+ * @param {string} refreshToken - Token de refresco
+ * @returns {Object} Resultado de la validación
+ */
 export async function refreshTokenDB(refreshToken) {
   try {
-    // Aquí implementarías la lógica para validar el refresh token
-    // Por ahora retornamos un resultado básico
+    // En esta versión simplificada, no implementamos refresh tokens
+    // Se puede extender en el futuro si es necesario
     return {
       valid: false,
-      message: "Funcionalidad de refresh token no implementada"
+      message: "Funcionalidad de refresh token no implementada en versión simplificada"
     };
   } catch (error) {
     throw error;
   }
 }
 
-// Logout
+/**
+ * Maneja el logout del usuario (funcionalidad simplificada)
+ * @param {string} refreshToken - Token de refresco a invalidar
+ * @returns {boolean} Resultado del logout
+ */
 export async function logoutUserDB(refreshToken) {
   try {
-    // Aquí implementarías la lógica para invalidar el refresh token
-    // Por ahora solo retornamos éxito
+    // En esta versión simplificada, el logout es solo del lado del cliente
+    // No mantenemos tokens en base de datos
     return true;
   } catch (error) {
     throw error;

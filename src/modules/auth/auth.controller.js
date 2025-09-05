@@ -22,11 +22,11 @@ export const authUser = catchAsync(async (req, res) => {
     throw new AppError(result.message, 401);
   }
   
-  // Generar token JWT
+  // Generar token JWT con estructura simplificada
   const token = generateToken({
     id: result.user.id,
     email: result.user.email,
-    roles: result.user.roles
+    rol: result.user.rol // Rol único y directo
   });
   
   // No incluir datos sensibles en la respuesta
@@ -36,13 +36,14 @@ export const authUser = catchAsync(async (req, res) => {
     nombre: result.user.nombre,
     apellido: result.user.apellido,
     email: result.user.email,
-    roles: result.user.roles,
+    rol: result.user.rol, // Rol único y directo
+    rol_descripcion: result.user.rol_descripcion,
     ultimo_acceso: new Date().toISOString()
   };
   
   Logger.info(`Login exitoso para usuario: ${email}`, {
     userId: result.user.id,
-    roles: result.user.roles,
+    rol: result.user.rol,
     ip: req.ip
   });
   

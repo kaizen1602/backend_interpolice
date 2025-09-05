@@ -3,6 +3,13 @@ import express from "express";
 import "dotenv/config";
 import morgan from "morgan";
 import cors from "cors";
+import path from "path";
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+
+// Obtener directorio actual para ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 // Importamos middlewares de seguridad y utilidades
 import { securityMiddleware, limiter } from "./src/middleware/security.js";
@@ -14,6 +21,8 @@ import Logger from "./src/utils/logger.js";
 import authRoutes from "./src/modules/auth/auth.routes.js";
 import usuarioRoutes from "./src/modules/usuarios/usuario.routes.js";
 import ciudadanoRoutes from "./src/modules/ciudadanos/ciudadano.routes.js";
+import planetaRoutes from "./src/modules/planetas/planeta.routes.js";
+import ciudadRoutes from "./src/modules/ciudades/ciudad.routes.js";
 
 
 const app = express();
@@ -26,8 +35,8 @@ app.use(limiter);
 app.use(express.json({ limit: '10mb' })); // Para leer JSON en las peticiones
 app.use(cors()); // Permitir peticiones de otros orígenes
 
-// Servir archivos estáticos para imágenes de usuarios
-app.use('/uploads', express.static('uploads'));
+// Servir archivos estáticos desde uploads
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Logging
 if (process.env.NODE_ENV === 'development') {
@@ -45,6 +54,12 @@ app.use("/usuarios", usuarioRoutes);
 // CIUDADANOS: Gestión de ciudadanos (protegidas con autenticación)
 app.use("/ciudadanos", ciudadanoRoutes);
 
+// PLANETAS: Gestión de planetas (protegidas con autenticación)
+app.use("/planetas", planetaRoutes);
+
+// CIUDADES: Gestión de ciudades (protegidas con autenticación)
+app.use("/ciudades", ciudadRoutes);
+
 // Ruta de health check (pública)
 app.get("/health", (req, res) => {
   res.status(200).json({
@@ -55,7 +70,9 @@ app.get("/health", (req, res) => {
     modules: {
       auth: "Autenticación",
       usuarios: "Gestión de usuarios",
-      ciudadanos: "Gestión de ciudadanos"
+      ciudadanos: "Gestión de ciudadanos",
+      planetas: "Gestión de planetas",
+      ciudades: "Gestión de ciudades"
     }
   });
 });
@@ -76,7 +93,15 @@ app.use("*", (req, res) => {
       "/usuarios/:id/photo - POST,GET,DELETE (protegida)",
       "/ciudadanos - GET,POST (protegida)",
       "/ciudadanos/:id - GET,PUT,DELETE (protegida)",
-      "/uploads/usuarios/* - GET (estático)"
+      "/ciudadanos/:id/photo - POST,GET,DELETE (protegida)",
+      "/planetas - GET,POST (protegida)",
+      "/planetas/:id - GET,PUT,DELETE (protegida)",
+      "/planetas/con-ciudades - GET (protegida)",
+      "/ciudades - GET,POST (protegida)",
+      "/ciudades/:id - GET,PUT,DELETE (protegida)",
+      "/ciudades/planeta/:planetaId - GET (protegida)",
+      "/ciudades/con-residentes - GET (protegida)",
+      "/uploads/* - GET (estático)"
     ]
   });
 });

@@ -1,93 +1,139 @@
-// Rutas para usuarios
-import express from "express";
-import { 
-  getAllUsuarios, 
-  getUsuarioById, 
-  createUsuario, 
-  updateUsuario, 
-  deleteUsuario 
-} from "./usuario.controller.js";
-import { 
-  uploadUserPhoto, 
-  getUserPhoto, 
-  deleteUserPhoto 
-} from "./usuario.upload.controller.js";
+// =====================================================
+// RUTAS DE USUARIOS - Versión Simplificada
+// Define todas las rutas para operaciones con usuarios
+// =====================================================
+import { Router } from "express";
 import { verifyToken, requireRole } from "../../middleware/auth.js";
+import { uploadUsuarioFoto, handleMulterError } from "../../helpers/fileUpload.js";
+import { 
+  validateCreateUsuario, 
+  validateUpdateUsuario, 
+  validateId 
+} from "../../helpers/validation.js";
 import {
-  validateCreateUsuario,
-  validateUpdateUsuario,
-  validateId
-} from "../../helpers/validators.js";
-import { authLimiter } from "../../middleware/security.js";
-import { uploadUserPhoto as uploadMiddleware, handleMulterError } from "../../middleware/upload.js";
+  getAllUsuarios,
+  getUsuarioById,
+  createUsuario,
+  updateUsuario,
+  deleteUsuario
+} from "./usuario.controller.js";
+import {
+  uploadFotoPerfil,
+  getFotoPerfil,
+  deleteFotoPerfil
+} from "./usuario.photo.controller.js";
+import { getRolesDB } from "./usuario.model.js";
+import { catchAsync } from "../../middleware/errorHandler.js";
 
-const router = express.Router();
+const router = Router();
 
 // Aplicar autenticación a todas las rutas
 router.use(verifyToken);
 
-// Listar todos los usuarios (solo Administrador y General)
+// =====================================================
+// RUTAS BÁSICAS DE USUARIOS
+// =====================================================
+
+/**
+ * GET /usuarios
+ * Obtiene todos los usuarios del sistema
+ */
 router.get("/", 
   requireRole(['Administrador', 'General']), 
   getAllUsuarios
 );
 
-// Obtener usuario por ID (Administrador, General y Policia pueden ver)
+/**
+ * GET /usuarios/roles
+ * Obtiene todos los roles disponibles
+ */
+router.get("/roles", 
+  requireRole(['Administrador']), 
+  catchAsync(async (req, res) => {
+    const roles = await getRolesDB();
+    res.status(200).json({
+      status: "ok",
+      data: roles,
+      total: roles.length,
+      timestamp: new Date().toISOString()
+    });
+  })
+);
+
+/**
+ * GET /usuarios/:id
+ * Obtiene un usuario específico por ID
+ */
 router.get("/:id", 
-  requireRole(['Administrador', 'General', 'Policia']), 
+  requireRole(['Administrador', 'General', 'Policia', 'Secretaria']), 
   validateId,
   getUsuarioById
 );
 
-// Crear nuevo usuario (solo Administrador)
+/**
+ * POST /usuarios
+ * Crea un nuevo usuario
+ */
 router.post("/", 
   requireRole(['Administrador']), 
   validateCreateUsuario,
   createUsuario
 );
 
-// Actualizar usuario (solo Administrador)
+/**
+ * PUT /usuarios/:id
+ * Actualiza un usuario existente
+ */
 router.put("/:id", 
-  requireRole(['Administrador']), 
-  validateId,
+  requireRole(['Administrador', 'General']), 
   validateUpdateUsuario,
   updateUsuario
 );
 
-// Eliminar usuario por ID (solo Administrador)
+/**
+ * DELETE /usuarios/:id
+ * Elimina un usuario (soft delete)
+ */
 router.delete("/:id", 
-  authLimiter,
-  validateId,
   requireRole(['Administrador']), 
+  validateId,
   deleteUsuario
 );
 
-// ============================================
+// =====================================================
 // RUTAS PARA MANEJO DE FOTOS DE PERFIL
-// ============================================
+// =====================================================
 
-// Subir foto de perfil (Administrador y General pueden subir a cualquier usuario)
+/**
+ * POST /usuarios/:id/photo
+ * Sube una foto de perfil para un usuario
+ */
 router.post("/:id/photo", 
-  authLimiter,
-  validateId,
   requireRole(['Administrador', 'General']),
-  uploadMiddleware,
+  validateId,
+  uploadUsuarioFoto,
   handleMulterError,
-  uploadUserPhoto
+  uploadFotoPerfil
 );
 
-// Obtener foto de perfil (todos los usuarios autenticados)
+/**
+ * GET /usuarios/:id/photo
+ * Obtiene la foto de perfil de un usuario
+ */
 router.get("/:id/photo", 
+  requireRole(['Administrador', 'General', 'Policia', 'Secretaria']),
   validateId,
-  getUserPhoto
+  getFotoPerfil
 );
 
-// Eliminar foto de perfil (Administrador y General)
+/**
+ * DELETE /usuarios/:id/photo
+ * Elimina la foto de perfil del usuario
+ */
 router.delete("/:id/photo", 
-  authLimiter,
-  validateId,
   requireRole(['Administrador', 'General']),
-  deleteUserPhoto
+  validateId,
+  deleteFotoPerfil
 );
 
 export default router; 

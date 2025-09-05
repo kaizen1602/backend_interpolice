@@ -1,3 +1,7 @@
+// =====================================================
+// CONTROLADOR DE CIUDADANOS - Versión Simplificada
+// Maneja operaciones CRUD para ciudadanos con nueva estructura de BD
+// =====================================================
 import {
   getCiudadanosDB,
   getCiudadanoByIdDB,
@@ -5,6 +9,8 @@ import {
   updateCiudadanoDB,
   deleteCiudadanoDB,
 } from "./ciudadano.model.js";
+import { getPlanetaByIdDB } from '../planetas/planeta.model.js';
+import { getCiudadByIdDB } from '../ciudades/ciudad.model.js';
 import { catchAsync, AppError } from "../../middleware/errorHandler.js";
 import Logger from "../../utils/logger.js";
 import { body, param, validationResult } from 'express-validator';
@@ -125,49 +131,47 @@ export const createCiudadano = catchAsync(async (req, res) => {
     })
     .run(req);
   
-  await body('planeta_origen')
-    .trim()
+  await body('id_planeta_origen')
     .notEmpty()
-    .withMessage('El planeta de origen es requerido')
-    .isLength({ min: 2, max: 50 })
-    .withMessage('El planeta de origen debe tener entre 2 y 50 caracteres')
+    .withMessage('El ID del planeta de origen es requerido')
+    .isInt({ min: 1 })
+    .withMessage('El ID del planeta de origen debe ser un número entero positivo')
     .run(req);
   
-  await body('email')
-    .optional()
-    .trim()
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Debe proporcionar un email válido')
+  await body('id_planeta_residencia')
+    .notEmpty()
+    .withMessage('El ID del planeta de residencia es requerido')
+    .isInt({ min: 1 })
+    .withMessage('El ID del planeta de residencia debe ser un número entero positivo')
     .run(req);
   
-  await body('telefono')
+  await body('id_ciudad_residencia')
     .optional()
-    .trim()
-    .isMobilePhone('es-CO')
-    .withMessage('Debe proporcionar un número de teléfono válido para Colombia')
-    .run(req);
-  
-  await body('ciudad_origen')
-    .optional()
-    .trim()
-    .isLength({ max: 100 })
-    .withMessage('La ciudad de origen no puede exceder 100 caracteres')
-    .run(req);
-  
-  await body('direccion_actual')
-    .optional()
-    .trim()
-    .isLength({ max: 500 })
-    .withMessage('La dirección actual no puede exceder 500 caracteres')
+    .isInt({ min: 1 })
+    .withMessage('El ID de la ciudad de residencia debe ser un número entero positivo')
     .run(req);
   
   await body('qr_code')
+    .notEmpty()
+    .withMessage('El código QR es requerido')
+    .trim()
+    .isLength({ min: 5, max: 255 })
+    .withMessage('El código QR debe tener entre 5 y 255 caracteres')
+    .run(req);
+  
+  await body('nickname')
     .optional()
     .trim()
-    .isLength({ max: 255 })
-    .withMessage('El código QR no puede exceder 255 caracteres')
+    .isLength({ max: 100 })
+    .withMessage('El nickname no puede exceder 100 caracteres')
     .run(req);
+  
+  await body('estado')
+    .optional()
+    .isIn(['vivo', 'muerto', 'congelado'])
+    .withMessage('El estado debe ser: vivo, muerto o congelado')
+    .run(req);
+  
   
   // Verificar errores de validación
   const hasErrors = checkValidationErrors(req, res);
@@ -182,9 +186,41 @@ export const createCiudadano = catchAsync(async (req, res) => {
     createdBy: req.user?.email || 'Sistema'
   });
   
-  // Agregar información de auditoría
+  // Verificar que los planetas existen
+  const planetaOrigen = await getPlanetaByIdDB(data.id_planeta_origen);
+  if (!planetaOrigen) {
+    throw new AppError("El planeta de origen especificado no existe", 400);
+  }
+  
+  const planetaResidencia = await getPlanetaByIdDB(data.id_planeta_residencia);
+  if (!planetaResidencia) {
+    throw new AppError("El planeta de residencia especificado no existe", 400);
+  }
+  
+  // Verificar ciudad de residencia si se proporciona
+  if (data.id_ciudad_residencia) {
+    const ciudadResidencia = await getCiudadByIdDB(data.id_ciudad_residencia);
+    if (!ciudadResidencia) {
+      throw new AppError("La ciudad de residencia especificada no existe", 400);
+    }
+    // Verificar que la ciudad pertenece al planeta de residencia
+    if (ciudadResidencia.id_planeta !== data.id_planeta_residencia) {
+      throw new AppError("La ciudad de residencia no pertenece al planeta de residencia especificado", 400);
+    }
+  }
+  
+  // Preparar datos del ciudadano según estructura real de BD
   const ciudadanoData = {
-    ...data,
+    codigo_universal: data.codigo_universal,
+    nombre: data.nombre,
+    apellido: data.apellido,
+    fecha_nacimiento: data.fecha_nacimiento,
+    id_planeta_origen: data.id_planeta_origen,
+    id_planeta_residencia: data.id_planeta_residencia,
+    id_ciudad_residencia: data.id_ciudad_residencia || null,
+    qr_code: data.qr_code || null,
+    nickname: data.nickname || null,
+    estado: data.estado || 'vivo',
     registrado_por: req.user?.id || null,
     fecha_registro: new Date()
   };
@@ -269,11 +305,9 @@ export const updateCiudadano = catchAsync(async (req, res) => {
     throw new AppError("Ciudadano no encontrado", 404);
   }
   
-  // Agregar información de auditoría
+  // Preparar datos de actualización (sin campos de auditoría que no existen)
   const updateData = {
-    ...data,
-    actualizado_por: req.user?.id || null,
-    fecha_actualizacion: new Date()
+    ...data
   };
   
   const result = await updateCiudadanoDB(id, updateData);
