@@ -15,7 +15,7 @@ export const verifyToken = catchAsync(async (req, res, next) => {
   let token;
   const authHeader = req.headers.authorization;
 
-  // Priorizar Authorization header con token directo (sin Bearer)
+  // Priorizar Authorization header con token directo 
   if (authHeader) {
     token = authHeader.trim();
   } else if (req.headers['token']) {

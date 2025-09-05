@@ -81,28 +81,8 @@ app.get("/health", (req, res) => {
 app.use("*", (req, res) => {
   res.status(404).json({
     status: "error",
-    message: `Ruta ${req.originalUrl} no encontrada`,
-    availableRoutes: [
-      "/health - GET (pública)",
-      "/auth/login - POST (pública)",
-      "/auth/refresh - POST (pública)",
-      "/auth/logout - POST (pública)",
-      "/auth/verify - GET (protegida)",
-      "/usuarios - GET,POST (protegida)",
-      "/usuarios/:id - GET,PUT,DELETE (protegida)",
-      "/usuarios/:id/photo - POST,GET,DELETE (protegida)",
-      "/ciudadanos - GET,POST (protegida)",
-      "/ciudadanos/:id - GET,PUT,DELETE (protegida)",
-      "/ciudadanos/:id/photo - POST,GET,DELETE (protegida)",
-      "/planetas - GET,POST (protegida)",
-      "/planetas/:id - GET,PUT,DELETE (protegida)",
-      "/planetas/con-ciudades - GET (protegida)",
-      "/ciudades - GET,POST (protegida)",
-      "/ciudades/:id - GET,PUT,DELETE (protegida)",
-      "/ciudades/planeta/:planetaId - GET (protegida)",
-      "/ciudades/con-residentes - GET (protegida)",
-      "/uploads/* - GET (estático)"
-    ]
+    message: "Error en la sintaxis de la ruta solicitada",
+    timestamp: new Date().toISOString()
   });
 });
 
